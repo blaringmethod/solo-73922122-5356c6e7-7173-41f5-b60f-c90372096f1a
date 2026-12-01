@@ -12,6 +12,19 @@ import {
   type AppState,
 } from './model';
 import { renderBoard } from './board';
+import {
+  DEFAULT_MARGIN_MM,
+  finalizePlan,
+  buildReprintPlan,
+  savePlan,
+  loadPlan,
+  clearSavedPlan,
+  rectHeight,
+  rectWidth,
+  type FinalizedPlan,
+  type ReprintPlan,
+} from './print';
+import { renderPrintSheet, printSheets, clearPrintRoot, type PrintableItem } from './print-view';
 
 const root = document.querySelector<HTMLDivElement>('#app')!;
 
@@ -70,11 +83,56 @@ root.innerHTML = `
   <footer class="page-footer">
     规则：缝份倒向哪片，就在接缝两端给那片的两个布角各加该缝份的层数；已压线缝份朝向锁定。
   </footer>
+
+  <section class="print-card" aria-label="底样打印与选页补印">
+    <h2>拼布页 1:1 打印 · 选页补印</h2>
+    <p class="print-tip">
+      A4 竖版按 1:1 打印布片编号与接缝线；四周留安全边距（初版 10 mm），相邻页留 10 mm 搭边并印同号对位记号，按记号对齐接回。
+      定稿后改棋盘不影响已定稿的页；换边距后放不下的页单独拆印，旧邻页照用。
+    </p>
+
+    <div class="print-form">
+      <label>方布边长（毫米）
+        <input id="side-input" type="number" min="1" step="1" value="50" />
+      </label>
+      <label>安全边距（毫米）
+        <input id="margin-input" type="number" min="0" step="1" value="${DEFAULT_MARGIN_MM}" />
+      </label>
+      <button id="finalize-btn" type="button">按当前棋盘定稿并分页</button>
+      <span id="finalize-msg" class="print-msg"></span>
+    </div>
+
+    <div id="plan-panel" class="plan-panel" hidden>
+      <div class="plan-head">
+        <div id="plan-meta" class="plan-meta"></div>
+        <div class="plan-actions">
+          <button id="print-all-btn" type="button">打印整套定稿</button>
+          <button id="clear-plan-btn" type="button" class="ghost small">删除定稿</button>
+        </div>
+      </div>
+      <div id="plan-sheets" class="plan-sheets"></div>
+
+      <div class="reprint-block">
+        <h3>选页补印 / 换边距拆印</h3>
+        <div class="print-form">
+          <label>补印安全边距（毫米）
+            <input id="reprint-margin-input" type="number" min="0" step="1" value="${DEFAULT_MARGIN_MM}" />
+          </label>
+          <button id="reprint-check-btn" type="button" class="ghost">按新边距检查各页</button>
+          <button id="reprint-all-btn" type="button">补印全部页（新边距）</button>
+        </div>
+        <div id="reprint-msg" class="print-msg"></div>
+        <div id="reprint-list" class="reprint-list"></div>
+      </div>
+    </div>
+  </section>
 `;
 
 let state: AppState = createInitialState(2, 2);
 let result: SolverResult = solve(toSolverInput(state));
 let selectedSeamId: number | null = null;
+let plan: FinalizedPlan | null = loadPlan();
+let reprint: ReprintPlan | null = null;
 
 const rowsInput = document.querySelector<HTMLInputElement>('#rows-input')!;
 const colsInput = document.querySelector<HTMLInputElement>('#cols-input')!;
@@ -83,6 +141,15 @@ const boardWrap = document.querySelector<HTMLDivElement>('#board-wrap')!;
 const resultPanel = document.querySelector<HTMLDivElement>('#result-panel')!;
 const basePanel = document.querySelector<HTMLDivElement>('#base-panel')!;
 const seamPanel = document.querySelector<HTMLDivElement>('#seam-panel')!;
+const sideInput = document.querySelector<HTMLInputElement>('#side-input')!;
+const marginInput = document.querySelector<HTMLInputElement>('#margin-input')!;
+const finalizeMsg = document.querySelector<HTMLSpanElement>('#finalize-msg')!;
+const planPanel = document.querySelector<HTMLDivElement>('#plan-panel')!;
+const planMeta = document.querySelector<HTMLDivElement>('#plan-meta')!;
+const planSheets = document.querySelector<HTMLDivElement>('#plan-sheets')!;
+const reprintMarginInput = document.querySelector<HTMLInputElement>('#reprint-margin-input')!;
+const reprintMsg = document.querySelector<HTMLDivElement>('#reprint-msg')!;
+const reprintList = document.querySelector<HTMLDivElement>('#reprint-list')!;
 
 function recompute(): void {
   result = solve(toSolverInput(state));
@@ -109,6 +176,7 @@ function fullRender(): void {
   renderBasePanel();
   renderResult();
   renderSeamPanel();
+  renderPlanPanel();
 }
 
 function renderResult(): void {
@@ -207,6 +275,151 @@ function renderSeamPanel(): void {
   });
 }
 
+// ---- 打印：定稿、选页补印、换边距拆印 ----
+
+function planFooter(p: FinalizedPlan): string {
+  return `定稿${p.spec.rows}×${p.spec.cols} · ${p.spec.sideMm}mm/片 · 1:1 · 搭边10mm按同号接回`;
+}
+
+function reprintFooter(marginMm: number): string {
+  return `补印 · 1:1 · 边距${marginMm}mm · 搭边10mm按同号接回`;
+}
+
+function runPrint(items: PrintableItem[]): void {
+  if (!plan || items.length === 0) return;
+  printSheets(plan, items);
+  // 打印预览关闭后回收打印节点，恢复屏幕视图
+  const cleanup = () => {
+    clearPrintRoot();
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
+  window.setTimeout(cleanup, 60_000);
+}
+
+function renderPlanPanel(): void {
+  const current = plan;
+  if (!current) {
+    planPanel.hidden = true;
+    return;
+  }
+  planPanel.hidden = false;
+  const sameBoard = current.spec.rows === state.rows && current.spec.cols === state.cols;
+  const boardWarn = sameBoard
+    ? ''
+    : `<div class="plan-warn">当前棋盘已改为 ${state.rows}×${state.cols}，定稿仍是 ${current.spec.rows}×${current.spec.cols}（${current.sheets.length} 页）。定稿页不受影响，仍可逐页补印；如需按新棋盘出图请重新定稿。</div>`;
+  const created = new Date(current.createdAt).toLocaleString('zh-CN', { hour12: false });
+  planMeta.innerHTML = `
+    <div><b>定稿规格：</b>${current.spec.rows} 行 × ${current.spec.cols} 列，方布边长 ${current.spec.sideMm} mm，安全边距 ${current.spec.marginMm} mm</div>
+    <div class="muted">底样 ${current.patternW} × ${current.patternH} mm，共 ${current.sheets.length} 页 A4 竖版 · 定稿时间 ${created}</div>
+    ${boardWarn}`;
+
+  planSheets.innerHTML = '';
+  for (const sheet of current.sheets) {
+    const card = document.createElement('div');
+    card.className = 'sheet-card';
+    const preview = document.createElement('div');
+    preview.className = 'sheet-preview';
+    preview.appendChild(
+      renderPrintSheet({ sheet, plan: current, marginMm: current.spec.marginMm, footerText: planFooter(current) }),
+    );
+    const info = document.createElement('div');
+    info.className = 'sheet-info';
+    const markCount = sheet.marks.length;
+    info.innerHTML = `
+      <b>${sheet.id}</b>
+      <span class="muted">内容 ${rectWidth(sheet.rect)} × ${rectHeight(sheet.rect)} mm</span>
+      <span class="muted">对位记号 ${markCount} 个</span>`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'small';
+    btn.textContent = '补印本页';
+    btn.addEventListener('click', () => {
+      runPrint([{ sheet, marginMm: current.spec.marginMm, footerText: planFooter(current) }]);
+    });
+    info.appendChild(btn);
+    card.appendChild(preview);
+    card.appendChild(info);
+    planSheets.appendChild(card);
+  }
+}
+
+function renderReprintList(): void {
+  reprintList.innerHTML = '';
+  reprintMsg.textContent = '';
+  const currentPlan = plan;
+  const currentReprint = reprint;
+  if (!currentPlan || !currentReprint) return;
+
+  const splitCount = currentReprint.items.filter((i) => i.status === 'split').length;
+  const infeasible = currentReprint.items.filter((i) => i.status === 'infeasible');
+  if (splitCount === 0 && infeasible.length === 0) {
+    reprintMsg.textContent = `新边距 ${currentReprint.marginMm} mm 下所有原页都放得下，原页照用即可（比例与对位记号不变，旧邻页继续可用）。`;
+    reprintMsg.className = 'print-msg ok';
+  } else if (infeasible.length === 0) {
+    reprintMsg.textContent = `${splitCount} 页在新可印区（${currentReprint.usableW} × ${currentReprint.usableH} mm）放不下，已按原比例拆印；原对位记号保留，新接边另给 10 mm 搭边与新记号。`;
+    reprintMsg.className = 'print-msg warn';
+  } else {
+    reprintMsg.textContent = `${splitCount} 页已拆印；另有 ${infeasible.length} 页排不下（见下方原因），这些页保持原样、原底样继续可用。`;
+    reprintMsg.className = 'print-msg bad';
+  }
+
+  for (const item of currentReprint.items) {
+    const row = document.createElement('div');
+    row.className = `reprint-item status-${item.status}`;
+    const head = document.createElement('div');
+    head.className = 'reprint-head';
+    const statusText =
+      item.status === 'fits' ? '原样可印' : item.status === 'split' ? `拆成 ${item.sheets.length} 张` : '排不下';
+    head.innerHTML = `<b>${item.source.id}</b><span class="reprint-status">${statusText}</span>`;
+    if (item.reason) {
+      const reason = document.createElement('p');
+      reason.className = 'reprint-reason';
+      reason.textContent = item.reason;
+      head.appendChild(reason);
+    }
+    row.appendChild(head);
+
+    if (item.status !== 'infeasible') {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'small';
+      btn.textContent = item.status === 'split' ? `补印拆分页（${item.sheets.length} 张）` : '补印本页';
+      btn.addEventListener('click', () => {
+        runPrint(
+          item.sheets.map((s) => ({
+            sheet: s,
+            marginMm: currentReprint.marginMm,
+            footerText: reprintFooter(currentReprint.marginMm),
+          })),
+        );
+      });
+      head.appendChild(btn);
+    }
+
+    const previews = document.createElement('div');
+    previews.className = 'reprint-previews';
+    for (const s of item.sheets) {
+      const wrap = document.createElement('div');
+      wrap.className = 'sheet-preview mini';
+      wrap.appendChild(
+        renderPrintSheet({
+          sheet: s,
+          plan: currentPlan,
+          marginMm: item.status === 'fits' ? currentPlan.spec.marginMm : currentReprint.marginMm,
+          footerText:
+            item.status === 'fits'
+              ? planFooter(currentPlan)
+              : reprintFooter(currentReprint.marginMm),
+        }),
+      );
+      previews.appendChild(wrap);
+    }
+    row.appendChild(previews);
+    reprintList.appendChild(row);
+  }
+}
+
 // ---- 事件绑定 ----
 
 rowsInput.addEventListener('change', () => {
@@ -275,4 +488,91 @@ document.querySelectorAll<HTMLInputElement>('input[name="seam-fixed"]').forEach(
   });
 });
 
+// ---- 打印事件 ----
+
+document.querySelector<HTMLButtonElement>('#finalize-btn')!.addEventListener('click', () => {
+  const sideMm = Math.max(1, normalizeInt(sideInput.value, 50));
+  const marginMm = Math.max(0, normalizeInt(marginInput.value, DEFAULT_MARGIN_MM));
+  sideInput.value = String(sideMm);
+  marginInput.value = String(marginMm);
+  const out = finalizePlan({ rows: state.rows, cols: state.cols, sideMm, marginMm });
+  if (!out.ok) {
+    finalizeMsg.textContent = `无法定稿：${out.reason}`;
+    finalizeMsg.className = 'print-msg bad';
+    return;
+  }
+  plan = out.value;
+  reprint = null;
+  reprintMarginInput.value = String(marginMm);
+  savePlan(plan);
+  finalizeMsg.textContent = `已定稿 ${plan.sheets.length} 页 A4，可逐页补印。`;
+  finalizeMsg.className = 'print-msg ok';
+  renderPlanPanel();
+  renderReprintList();
+});
+
+document.querySelector<HTMLButtonElement>('#print-all-btn')!.addEventListener('click', () => {
+  const current = plan;
+  if (!current) return;
+  runPrint(
+    current.sheets.map((s) => ({ sheet: s, marginMm: current.spec.marginMm, footerText: planFooter(current) })),
+  );
+});
+
+document.querySelector<HTMLButtonElement>('#clear-plan-btn')!.addEventListener('click', () => {
+  plan = null;
+  reprint = null;
+  clearSavedPlan();
+  finalizeMsg.textContent = '已定稿计划已删除，原棋盘数据不受影响。';
+  finalizeMsg.className = 'print-msg';
+  renderPlanPanel();
+  renderReprintList();
+});
+
+document.querySelector<HTMLButtonElement>('#reprint-check-btn')!.addEventListener('click', () => {
+  if (!plan) return;
+  const marginMm = Math.max(0, normalizeInt(reprintMarginInput.value, plan.spec.marginMm));
+  reprintMarginInput.value = String(marginMm);
+  const out = buildReprintPlan(plan, marginMm);
+  if (!out.ok) {
+    reprint = null;
+    renderReprintList();
+    reprintMsg.textContent = out.reason;
+    reprintMsg.className = 'print-msg bad';
+    return;
+  }
+  reprint = out.value;
+  renderReprintList();
+});
+
+document.querySelector<HTMLButtonElement>('#reprint-all-btn')!.addEventListener('click', () => {
+  if (!plan) return;
+  const marginMm = Math.max(0, normalizeInt(reprintMarginInput.value, plan.spec.marginMm));
+  reprintMarginInput.value = String(marginMm);
+  const out = buildReprintPlan(plan, marginMm);
+  if (!out.ok) {
+    reprint = null;
+    renderReprintList();
+    reprintMsg.textContent = out.reason;
+    reprintMsg.className = 'print-msg bad';
+    return;
+  }
+  reprint = out.value;
+  renderReprintList();
+  const printable: PrintableItem[] = [];
+  for (const item of reprint.items) {
+    if (item.status === 'infeasible') continue; // 排不下的页不进打印队列，原底样继续可用
+    const m = item.status === 'fits' ? plan.spec.marginMm : reprint.marginMm;
+    for (const s of item.sheets) {
+      printable.push({
+        sheet: s,
+        marginMm: m,
+        footerText: item.status === 'fits' ? planFooter(plan) : reprintFooter(reprint.marginMm),
+      });
+    }
+  }
+  runPrint(printable);
+});
+
 fullRender();
+renderReprintList();

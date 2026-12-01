@@ -393,3 +393,341 @@ button.small {
   color: var(--muted);
   font-size: 12px;
 }
+
+/* ---------- 打印面板 ---------- */
+
+.print-card {
+  margin: 0 28px 28px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px 22px 24px;
+}
+
+.print-card h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  color: var(--accent);
+}
+
+.print-card h3 {
+  margin: 18px 0 10px;
+  font-size: 15px;
+  color: var(--accent);
+}
+
+.print-tip {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+  max-width: 920px;
+}
+
+.print-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: end;
+}
+
+.print-msg {
+  font-size: 13px;
+  color: var(--muted);
+  align-self: center;
+}
+
+.print-msg.ok {
+  color: var(--ok);
+}
+
+.print-msg.warn {
+  color: var(--accent);
+}
+
+.print-msg.bad {
+  color: var(--bad);
+}
+
+.plan-panel {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+
+.plan-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: start;
+}
+
+.plan-meta {
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.plan-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.plan-warn {
+  margin-top: 6px;
+  padding: 8px 12px;
+  background: var(--accent-soft);
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 13px;
+  max-width: 720px;
+}
+
+.plan-sheets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.sheet-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  background: #fff;
+}
+
+.sheet-preview {
+  display: flex;
+  justify-content: center;
+  background: #f1ece2;
+  border-radius: 6px;
+  padding: 8px;
+}
+
+.sheet-preview svg {
+  width: 150px;
+  height: auto;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+}
+
+.sheet-preview.mini svg {
+  width: 120px;
+}
+
+.sheet-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.sheet-info button {
+  margin-top: 6px;
+  align-self: flex-start;
+}
+
+.reprint-block {
+  margin-top: 20px;
+  border-top: 1px dashed var(--line);
+  padding-top: 8px;
+}
+
+.reprint-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.reprint-item {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: #fff;
+}
+
+.reprint-item.status-split {
+  border-color: var(--accent);
+}
+
+.reprint-item.status-infeasible {
+  border-color: var(--bad);
+  background: var(--bad-bg);
+}
+
+.reprint-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.reprint-status {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--frame-soft);
+  color: var(--frame);
+  font-size: 12px;
+}
+
+.status-split .reprint-status {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.status-infeasible .reprint-status {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+
+.reprint-reason {
+  flex-basis: 100%;
+  margin: 4px 0 0;
+  color: var(--bad);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.reprint-previews {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+/* ---------- 打印页 SVG（毫米单位，屏幕缩小预览） ---------- */
+
+.print-sheet-svg {
+  font-family: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+}
+
+.paper-frame {
+  fill: #fff;
+  stroke: #999;
+  stroke-width: 0.4;
+}
+
+.safe-frame {
+  fill: none;
+  stroke: #bbb;
+  stroke-width: 0.25;
+  stroke-dasharray: 2 1.5;
+}
+
+.overlap-band {
+  fill: rgba(47, 109, 143, 0.08);
+}
+
+.piece-box {
+  fill: rgba(156, 93, 52, 0.04);
+  stroke: #3a2f23;
+  stroke-width: 0.5;
+}
+
+.piece-label {
+  fill: #3a2f23;
+  font-size: 5mm;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+
+.piece-size {
+  fill: #8a7b66;
+  font-size: 2.6mm;
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+
+.seam-print {
+  stroke: #9c5d34;
+  stroke-width: 0.45;
+  stroke-dasharray: 2.2 1.6;
+}
+
+.content-frame {
+  fill: none;
+  stroke: #2f6d8f;
+  stroke-width: 0.35;
+}
+
+.reg-line {
+  stroke: #b6362c;
+  stroke-width: 0.4;
+}
+
+.reg-tri {
+  fill: #b6362c;
+}
+
+.reg-label {
+  fill: #b6362c;
+  font-size: 2.6mm;
+  font-weight: 700;
+}
+
+.sheet-header,
+.sheet-footer {
+  fill: #8a7b66;
+  font-size: 2.6mm;
+  text-anchor: middle;
+}
+
+.reg-label-multi {
+  font-size: 2.4mm;
+}
+
+/* ---------- 实际打印：只留 A4 页 ---------- */
+
+#print-root {
+  display: none;
+}
+
+#print-root[data-active='1'] {
+  display: block;
+}
+
+.print-page {
+  width: 210mm;
+  height: 297mm;
+}
+
+.print-page .print-sheet-svg {
+  width: 210mm;
+  height: 297mm;
+  display: block;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  body {
+    background: #fff;
+  }
+
+  body > #app {
+    display: none !important;
+  }
+
+  #print-root {
+    display: block !important;
+  }
+
+  .print-page {
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .print-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+}
